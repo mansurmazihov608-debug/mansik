@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Банковская карта JS DOM</title>
+</head>
+<body>
+<script>
+    // 1. СТИЛИ (CSS)
+    const style = document.createElement('style');
+    style.textContent = `
+        body { font-family: sans-serif; background: #f4f7f6; padding: 20px; margin: 0; }
+        .container { max-width: 1000px; margin: 0 auto; }
+        h1, h2 { text-align: center; color: #333; }
+        .wrapper { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 30px; }
+        
+        /* Форма */
+        .form-box { flex: 1; min-width: 300px; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .field { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        input, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 5px; box-sizing: border-box; }
+        input:focus, select:focus { border-color: #007bff; outline: none; }
+        .row { display: flex; gap: 10px; }
+        button { width: 100%; padding: 12px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; }
+        button:hover { background: #0056b3; }
+        .error { border-color: red !important; }
+        .err-msg { color: red; font-size: 12px; display: none; }
+
+        /* Превью */
+        .preview-box { flex: 1; min-width: 320px; display: flex; flex-direction: column; align-items: center; }
+        .card { width: 340px; height: 200px; border-radius: 15px; padding: 20px; color: white; position: relative; box-shadow: 0 5px 15px rgba(0,0,0,0.3); display: flex; flex-direction: column; justify-content: space-between; background: #333; transition: 0.3s; }
+        .card.visa { background: linear-gradient(135deg, #1a1f35, #2a3b55); }
+        .card.mastercard { background: linear-gradient(135deg, #eb001b, #f79e1b); }
+        .card.mir { background: linear-gradient(135deg, #0099cc, #005580); }
+        
+        .c-bank { font-weight: bold; font-size: 24px; text-transform: uppercase; }
+        .c-num { font-family: monospace; font-size: 22px; letter-spacing: 2px; text-align: center; margin: 20px 0; }
+        .c-bot { display: flex; justify-content: space-between; align-items: flex-end; }
+        .c-name { font-size: 16px; text-transform: uppercase; }
+        .c-date { font-size: 14px; margin-left: 20px; }
+        .c-visa { font-size: 28px; font-weight: bold; font-style: italic; }
+
+        /* Таблица */
+        .table-box { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { padding: 10px; border-bottom: 1px solid #eee; text-align: left; }
+        th { background: #f8f9fa; }
+        .empty { text-align: center; color: #999; padding: 20px; }
+    `;
+    document.head.appendChild(style);
+
+    // 2. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+    const $ = (tag, props = {}, children = []) => {
+        const el = document.createElement(tag);
+        Object.assign(el, props);
+        if (props.className) el.className = props.className;
+        children.forEach(c => el.appendChild(c));
+        return el;
+    };
+
+    // 3. СОЗДАНИЕ DOM ДЕРЕВА
+    const container = $('div', {className: 'container'});
+    document.body.appendChild(container);
+
+    container.appendChild($('h1', {textContent: 'Оформление карты'}));
+
+    const wrapper = $('div', {className: 'wrapper'});
+    container.appendChild(wrapper);
+
+    // --- ФОРМА ---
+    const formBox = $('div', {className: 'form-box'});
+    const form = $('form');
+    
+    const banks = [
+        {v: 'sber', t: 'Сбербанк'}, {v: 'tinkoff', t: 'Тинькофф'}, 
+        {v: 'alfa', t: 'Альфа-Банк'}, {v: 'vtb', t: 'ВТБ'}
+    ];
+    const systems = [
+        {v: 'visa', t: 'Visa'}, {v: 'mastercard', t: 'MasterCard'}, {v: 'mir', t: 'Мир'}
+    ];
+
+    const createField = (label, input) => $('div', {className: 'field'}, [
+        $('label', {textContent: label}), input
+    ]);
+
+    const bankSelect = $('select', {id: 'bank'});
+    banks.forEach(b => bankSelect.appendChild($('option', {value: b.v, textContent: b.t})));
+    
+    const sysSelect = $('select', {id: 'system'});
+    systems.forEach(s => sysSelect.appendChild($('option', {value: s.v, textContent: s.t})));
+
+    const numInput = $('input', {type: 'text', id: 'number', placeholder: '0000 0000 0000 0000', maxlength: 19});
+    const numErr = $('div', {className: 'err-msg', id: 'numErr', textContent: 'Нужно 16 цифр'});
+
+    const nameInput = $('input', {type: 'text', id: 'name', placeholder: 'Leksa'});
+    
+    const monthSelect = $('select', {id: 'month'});
+    for(let i=1; i<=12; i++) monthSelect.appendChild($('option', {value: String(i).padStart(2,'0'), textContent: i}));
+    
+    const yearSelect = $('select', {id: 'year'});
+    const curYear = new Date().getFullYear();
+    for(let i=0; i<10; i++) yearSelect.appendChild($('option', {value: String(curYear % 100 + i).padStart(2,'0'), textContent: curYear+i}));
+
+    form.append(
+        createField('Банк', bankSelect),
+        createField('Платежная система', sysSelect),
+        $('div', {className: 'field'}, [
+            $('label', {textContent: 'Номер карты'}), numInput, numErr
+        ]),
+        createField('Имя держателя', nameInput),
+        createField('Срок действия', $('div', {className: 'row'}, [monthSelect, yearSelect])),
+        $('button', {type: 'submit', textContent: 'Добавить карту'})
+    );
+    formBox.appendChild(form);
+    wrapper.appendChild(formBox);
+
+    // --- ПРЕВЬЮ ---
+    const previewBox = $('div', {className: 'preview-box'});
+    const card = $('div', {className: 'card', id: 'cardVisual'});
+    
+    const pBank = $('div', {className: 'c-bank', id: 'pBank', textContent: 'Cdep'});
+    const pNum = $('div', {className: 'c-num', id: 'pNum', textContent: '0000 0000 0000 0000'});
+    
+    const botRow = $('div', {className: 'c-bot'});
+    const pName = $('div', {className: 'c-name', id: 'pName', textContent: 'Leksa'});
+    const pDate = $('div', {className: 'c-date', id: 'pDate', textContent: '03/23'});
+    const pVisa = $('div', {className: 'c-visa', id: 'pVisa', textContent: 'VISA'});
+    
+    botRow.append(pName, pDate, pVisa);
+    
+    card.append(pBank, pNum, botRow);
+    
+    previewBox.append($('h2', {textContent: 'Миниатюра'}), card);
+    wrapper.appendChild(previewBox);
+
+    // --- ТАБЛИЦА ---
+    const tableBox = $('div', {className: 'table-box'});
+    const table = $('table', {}, [
+        $('thead', {}, [
+            $('tr', {}, ['Банк', 'Система', 'Номер', 'Имя', 'Срок'].map(t => $('th', {textContent: t})))
+        ]),
+        $('tbody', {id: 'tbody'})
+    ]);
+    const emptyRow = $('tr', {className: 'empty'}, [$('td', {colSpan: 5, textContent: 'Список пуст'})]);
+    table.querySelector('tbody').appendChild(emptyRow);
+    
+    tableBox.append($('h2', {textContent: 'Список карт'}), table);
+    container.appendChild(tableBox);
+
+    // 4. ЛОГИКА
+    const data = {
+        sber: 'Сбербанк', tinkoff: 'Тинькофф', alfa: 'Альфа-Банк', vtb: 'OZON',
+        visa: 'VISA', mastercard: 'MASTERCARD', mir: 'МИР'
+    };
+
+    const updatePreview = () => {
+        const b = bankSelect.value;
+        const s = sysSelect.value;
+        const n = numInput.value || '0000 0000 0000 0000';
+        const nm = nameInput.value || 'Leksa';
+        const m = monthSelect.value, y = yearSelect.value;
+
+        pBank.textContent = b ? data[b] : 'Cdep';
+        pNum.textContent = n;
+        pName.textContent = nm || 'Leksa';
+        pDate.textContent = (m && y) ? `${m}/${y}` : '03/23';
+        pVisa.textContent = s ? data[s] : 'VISA';
+
+        card.className = 'card ' + (s || '');
+    };
+
+    // Форматирование номера
+    numInput.addEventListener('input', (e) => {
+        let v = e.target.value.replace(/\D/g, '').slice(0, 16);
+        e.target.value = v.replace(/(.{4})/g, '$1 ').trim();
+        numErr.style.display = (v.length > 0 && v.length !== 16) ? 'block' : 'none';
+        numInput.classList.toggle('error', v.length > 0 && v.length !== 16);
+        updatePreview();
+    });
+
+    [bankSelect, sysSelect, nameInput, monthSelect, yearSelect].forEach(el => 
+        el.addEventListener('input', updatePreview)
+    );
+
+    // Отправка
+    form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const numRaw = numInput.value.replace(/\s/g, '');
+        if (numRaw.length !== 16) { alert('Ошибка в номере карты'); return; }
+        if (!bankSelect.value || !sysSelect.value) { alert('Заполните все поля'); return; }
+
+        const tbody = document.getElementById('tbody');
+        if (tbody.querySelector('.empty')) tbody.innerHTML = '';
+
+        const tr = $('tr', {}, [
+            $('td', {textContent: data[bankSelect.value]}),
+            $('td', {textContent: data[sysSelect.value]}),
+            $('td', {textContent: numInput.value}),
+            $('td', {textContent: nameInput.value.toUpperCase()}),
+            $('td', {textContent: `${monthSelect.value}/${yearSelect.value}`})
+        ]);
+        tbody.appendChild(tr);
+
+        form.reset();
+        updatePreview();
+        numErr.style.display = 'none';
+        numInput.classList.remove('error');
+    });
+
+    updatePreview();
+</script>
+</body>
+</html>
